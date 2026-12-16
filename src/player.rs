@@ -19,38 +19,32 @@ impl Player {
 
         for note in notes {
             let duration = Duration::from_millis(u64::from(note.duration_ms));
-            let freq = Self::note_freq(note);
-            self.append_tone(&mut samples, &mut phase, freq, duration);
+            self.append_tone(&mut samples, &mut phase, note.frequency_hz(), duration);
         }
 
         let pcm = Self::samples_to_le_bytes(&samples);
         self.write_to_aplay(&pcm)
     }
 
-    fn note_freq(note: &Note) -> f32 {
-        if note.is_rest() {
-            return 0.0;
-        }
-        Self::mask_to_freq(note.holes())
-    }
-
     fn append_tone(
         &self,
         out: &mut Vec<f32>,
         phase: &mut f32,
-        freq_hz: f32,
+        freq_hz: Option<f32>,
         duration: Duration,
     ) {
         let total = (duration.as_secs_f32() * self.sample_rate as f32).round() as usize;
-        let step = 2.0 * PI * freq_hz / self.sample_rate as f32;
 
+        let Some(freq_hz) = freq_hz else {
+            out.resize(out.len() + total, 0.0);
+            return;
+        };
+
+        let step = 2.0 * PI * freq_hz / self.sample_rate as f32;
+        out.reserve(total);
         for _ in 0..total {
-            if freq_hz <= 0.0 {
-                out.push(0.0);
-            } else {
-                out.push(phase.sin() * 0.2);
-                *phase = (*phase + step) % (2.0 * PI);
-            }
+            out.push(phase.sin() * 0.2);
+            *phase = (*phase + step) % (2.0 * PI);
         }
     }
 
@@ -92,19 +86,5 @@ impl Player {
         }
 
         Ok(())
-    }
-
-    fn mask_to_freq(holes: u8) -> f32 {
-        match holes & 0b0011_1111 {
-            0b0011_1111 => 587.33,  // D5  (MIDI 74)
-            0b0001_1111 => 659.25,  // E5  (MIDI 76)
-            0b0000_1111 => 739.99,  // F#5 (MIDI 78)
-            0b0000_0111 => 783.99,  // G5  (MIDI 79)
-            0b0000_0011 => 880.00,  // A5  (MIDI 81)
-            0b0000_0001 => 987.77,  // B5  (MIDI 83)
-            0b0000_0110 => 1046.50, // C6  (MIDI 84)
-            0b0000_0000 => 1108.73, // C#6 (MIDI 85)
-            _ => 0.0,
-        }
     }
 }

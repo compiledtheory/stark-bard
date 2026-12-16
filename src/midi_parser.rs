@@ -8,15 +8,13 @@ pub struct MidiParser {
 
 impl MidiParser {
     pub fn from_file(path: &str) -> Result<Self, String> {
-        let bytes = std::fs::read(path)
-            .map_err(|e| format!("failed to read {path}: {e}"))?;
+        let bytes = std::fs::read(path).map_err(|e| format!("failed to read {path}: {e}"))?;
 
         Ok(Self { bytes })
     }
 
     pub fn parse_tracks(&self) -> Result<Vec<TrackMeta>, String> {
-        let smf = Smf::parse(&self.bytes)
-            .map_err(|e| format!("failed to parse MIDI: {e:?}"))?;
+        let smf = Smf::parse(&self.bytes).map_err(|e| format!("failed to parse MIDI: {e:?}"))?;
 
         let ticks_per_beat = match smf.header.timing {
             Timing::Metrical(tpb) => tpb.as_int(),
@@ -49,7 +47,11 @@ impl MidiParser {
     pub fn extract_notes(&self, track_name: &str) -> Result<Vec<Note>, String> {
         let tracks = self.parse_tracks()?;
         for track in tracks {
-            if track.name.to_lowercase().contains(&track_name.to_lowercase()) {
+            if track
+                .name
+                .to_lowercase()
+                .contains(&track_name.to_lowercase())
+            {
                 return Ok(track.notes);
             }
         }

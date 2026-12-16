@@ -1,9 +1,8 @@
-use crate::note::Note;
+use crate::note::{Note, PLAYABLE_PITCH_CLASSES};
 use midly::{MetaMessage, MidiMessage, Track, TrackEventKind};
 use std::fmt;
 
 const RETRIGGER_GAP_MS: u32 = 20;
-const PLAYABLE_PITCH_CLASSES: [u8; 8] = [0, 1, 2, 4, 6, 7, 9, 11];
 const SHIFTS: [i8; 12] = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, -6];
 
 pub struct TrackMeta {
@@ -101,7 +100,8 @@ impl TrackMeta {
             TrackEventKind::Meta(MetaMessage::Tempo(us)) => {
                 *us_per_beat = us.as_int() as f64;
                 let bpm = 60_000_000.0 / *us_per_beat;
-                self.tempos.push(format!("{bpm:.1} BPM ({} us)", us.as_int()));
+                self.tempos
+                    .push(format!("{bpm:.1} BPM ({} us)", us.as_int()));
             }
             TrackEventKind::Midi {
                 message: MidiMessage::NoteOn { key, vel },
@@ -128,7 +128,7 @@ impl TrackMeta {
                 ..
             }
             | TrackEventKind::Midi {
-                message: MidiMessage::NoteOn { vel: _, .. },
+                message: MidiMessage::NoteOn { .. },
                 ..
             } => {
                 Self::close_active(active, elapsed_ms, last_end_ms, raw_notes);
@@ -187,7 +187,7 @@ impl TrackMeta {
     }
 
     fn push_note(&mut self, note: Note) {
-        if note.mask() == 0x00 {
+        if note.is_rest() {
             self.notes.push(note);
             return;
         }
@@ -216,6 +216,12 @@ impl TrackMeta {
             "name=\"{}\" | notes={} | range={}..={} | transpose={:+} | tempos=[{}]",
             self.name, self.note_ons, self.min_note, self.max_note, self.transpose, tempos
         )
+    }
+}
+
+impl Default for TrackMeta {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
