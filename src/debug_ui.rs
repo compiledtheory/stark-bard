@@ -1,6 +1,7 @@
 use crate::note::{AIR_BIT, OCTAVE_BIT};
 use crate::transport::{EspClient, LIVE_HEARTBEAT_INTERVAL, LiveSession};
-use eframe::egui::{self, Color32, Key, RichText, Stroke, Vec2, ViewportCommand};
+use eframe::egui::{self, Color32, Event, Key, RichText, Stroke, Vec2, ViewportCommand};
+use std::fmt;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -16,10 +17,51 @@ const HOLE_KEYS: [(Key, &str); 6] = [
 ];
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum AirState {
+    #[default]
+    Off,
+    On,
+}
+
+impl AirState {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Off => Self::On,
+            Self::On => Self::Off,
+        }
+    }
+}
+
+impl fmt::Display for AirState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Off => f.write_str("OFF"),
+            Self::On => f.write_str("ON"),
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Octave {
+    #[default]
+    Low,
+    High,
+}
+
+impl fmt::Display for Octave {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Low => f.write_str("LOW"),
+            Self::High => f.write_str("HIGH"),
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct KeyboardMaskState {
     pub holes: [bool; 6],
-    pub air_on: bool,
-    pub high_octave: bool,
+    pub air: AirState,
+    pub octave: Octave,
 }
 
 impl KeyboardMaskState {
@@ -30,9 +72,9 @@ impl KeyboardMaskState {
                 mask |= 1 << bit;
             }
         }
-        if self.air_on {
+        if self.air == AirState::On {
             mask |= AIR_BIT;
-            if self.high_octave {
+            if self.octave == Octave::High {
                 mask |= OCTAVE_BIT;
             }
         }
@@ -88,19 +130,30 @@ impl LiveDebugApp {
     fn poll_keyboard(&mut self, ctx: &egui::Context) {
         let mut should_close = false;
         ctx.input(|input| {
-            if input.key_pressed(Key::Escape) {
-                should_close = true;
-            }
-            if input.key_pressed(Key::Space) {
-                self.state.air_on = !self.state.air_on;
-            }
-            if input.key_pressed(Key::O) {
-                self.octave_locked = !self.octave_locked;
+            for event in &input.events {
+                if let Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                } = event
+                {
+                    match key {
+                        Key::Escape => should_close = true,
+                        Key::Space => self.state.air = self.state.air.toggle(),
+                        Key::O => self.octave_locked = !self.octave_locked,
+                        _ => {}
+                    }
+                }
             }
             for (idx, &(key, _)) in HOLE_KEYS.iter().enumerate() {
                 self.state.holes[idx] = input.key_down(key);
             }
-            self.state.high_octave = input.modifiers.shift || self.octave_locked;
+            self.state.octave = if input.modifiers.shift || self.octave_locked {
+                Octave::High
+            } else {
+                Octave::Low
+            };
         });
 
         if should_close {
@@ -151,15 +204,9 @@ impl LiveDebugApp {
                 .size(16.0),
         );
         ui.horizontal(|ui| {
-            let air_label = if self.state.air_on { "ON" } else { "OFF" };
-            let oct_label = if self.state.high_octave {
-                "HIGH"
-            } else {
-                "LOW"
-            };
-            ui.label(format!("Air [Space]: {air_label}"));
+            ui.label(format!("Air [Space]: {}", self.state.air));
             ui.separator();
-            ui.label(format!("Octave [Shift / O]: {oct_label}"));
+            ui.label(format!("Octave [Shift / O]: {}", self.state.octave));
         });
     }
 }
