@@ -4,6 +4,7 @@ use std::fmt;
 pub const HEADER_MAGIC: [u8; 4] = *b"SBRD";
 pub const TAIL_MAGIC: [u8; 4] = *b"ENDS";
 pub const PROTOCOL_VERSION: u8 = 1;
+pub const FLAG_LIVE_MODE: u8 = 0x01;
 pub const HEADER_LEN: usize = 12;
 pub const TAIL_LEN: usize = 8;
 pub const MIN_FRAME_LEN: usize = HEADER_LEN + TAIL_LEN;
@@ -89,6 +90,23 @@ impl std::error::Error for ProtocolError {}
 struct FrameHeader {
     flags: u8,
     note_count: usize,
+}
+
+pub fn encode_live_header() -> [u8; HEADER_LEN] {
+    [
+        HEADER_MAGIC[0],
+        HEADER_MAGIC[1],
+        HEADER_MAGIC[2],
+        HEADER_MAGIC[3],
+        PROTOCOL_VERSION,
+        FLAG_LIVE_MODE,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ]
 }
 
 pub fn encode(notes: &[Note], flags: u8) -> Result<Vec<u8>, ProtocolError> {

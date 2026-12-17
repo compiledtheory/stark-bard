@@ -10,6 +10,7 @@ pub const REPLY_ACK: u8 = 0x06;
 pub const REPLY_NACK: u8 = 0x15;
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(5);
+pub const LIVE_HEARTBEAT_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Debug)]
 pub enum TransportError {
@@ -94,6 +95,18 @@ impl EspClient {
         read_ack(&mut stream)
     }
 
+    pub fn connect_live(&self) -> Result<LiveSession, TransportError> {
+        let mut stream = self.connect()?;
+        stream.set_nodelay(true)?;
+        let header = protocol::encode_live_header();
+        write_frame(&mut stream, &header)?;
+        read_ack(&mut stream)?;
+        Ok(LiveSession {
+            stream,
+            last_mask: 0x00,
+        })
+    }
+
     fn connect(&self) -> Result<TcpStream, TransportError> {
         let stream = TcpStream::connect_timeout(&self.addr, self.connect_timeout)?;
         stream.set_read_timeout(Some(self.io_timeout))?;
@@ -134,5 +147,34 @@ fn read_ack(stream: &mut TcpStream) -> Result<(), TransportError> {
         REPLY_ACK => Ok(()),
         REPLY_NACK => Err(TransportError::Rejected),
         other => Err(TransportError::UnexpectedReply(other)),
+    }
+}
+
+pub struct LiveSession {
+    stream: TcpStream,
+    last_mask: u8,
+}
+
+impl LiveSession {
+    pub fn send_mask(&mut self, mask: u8) -> Result<(), TransportError> {
+        self.stream.write_all(&[mask])?;
+        self.stream.flush()?;
+        self.last_mask = mask;
+        Ok(())
+    }
+
+    pub fn send_heartbeat(&mut self) -> Result<(), TransportError> {
+        self.send_mask(self.last_mask)
+    }
+
+    pub fn last_mask(&self) -> u8 {
+        self.last_mask
+    }
+}
+
+impl Drop for LiveSession {
+    fn drop(&mut self) {
+        let _ = self.stream.write_all(&[0x00]);
+        let _ = self.stream.flush();
     }
 }

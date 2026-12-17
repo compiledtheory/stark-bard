@@ -1,7 +1,17 @@
 use stark_bard::note::{NOTE_BYTE_LEN, Note};
 use stark_bard::protocol::{
-    HEADER_LEN, MIN_FRAME_LEN, ProtocolError, TAIL_LEN, crc32_ieee, decode, encode,
+    FLAG_LIVE_MODE, HEADER_LEN, MIN_FRAME_LEN, ProtocolError, TAIL_LEN, crc32_ieee, decode, encode,
+    encode_live_header,
 };
+
+#[test]
+fn live_header_matches_golden_bytes() {
+    let header = encode_live_header();
+    assert_eq!(
+        header,
+        [b'S', b'B', b'R', b'D', 1, FLAG_LIVE_MODE, 0, 0, 0, 0, 0, 0]
+    );
+}
 
 #[test]
 fn crc32_matches_ieee_standard_test_vector() {

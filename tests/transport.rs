@@ -91,3 +91,38 @@ fn send_song_returns_unexpected_reply_on_unknown_byte() {
 
     server.join().expect("mock server thread panicked");
 }
+
+#[test]
+fn live_session_handshakes_streams_masks_and_sends_zero_on_drop() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock live listener");
+    let addr = listener.local_addr().expect("read mock listener addr");
+
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept live connection");
+        let mut header = [0u8; HEADER_LEN];
+        stream.read_exact(&mut header).expect("read live header");
+        assert_eq!(header, protocol::encode_live_header());
+
+        stream.write_all(&[REPLY_ACK]).expect("write ACK");
+        stream.flush().expect("flush ACK");
+
+        let mut received = Vec::new();
+        stream
+            .read_to_end(&mut received)
+            .expect("read streamed live masks");
+        received
+    });
+
+    let client = EspClient::new(addr);
+    {
+        let mut session = client
+            .connect_live()
+            .expect("live handshake should succeed");
+        session.send_mask(0b1000_0001).expect("send hole A");
+        session.send_mask(0b1000_0011).expect("send holes A+S");
+        session.send_heartbeat().expect("send heartbeat");
+    } // Drop sends fail-safe 0x00
+
+    let streamed = server.join().expect("mock live server panicked");
+    assert_eq!(streamed, vec![0b1000_0001, 0b1000_0011, 0b1000_0011, 0x00]);
+}
